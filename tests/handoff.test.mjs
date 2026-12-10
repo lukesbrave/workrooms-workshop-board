@@ -77,3 +77,18 @@ test("published videos carry a short stats line", async () => {
   assert.equal(statLine({ views: 1647 }), "1.6k views");
   assert.equal(statLine(null), "");
 });
+
+test("a packaged edit goes on to Publish, once", () => {
+  const doc = { ...emptyDoc(), locks: { "cut:e1": { on: true } }, moves: { "cut:e1": { to: 5, kind: "package", chat: "ch-pkg" } } };
+  const it = byId(workshopItems(data, doc, null, now));
+  assert.equal(it["cut:e1"].station, 5);
+  assert.deepEqual(dropRule(it["cut:e1"], 6), { ok: true, kind: "publish" });
+  const b = brief("publish", it["cut:e1"]);
+  assert.ok(b.same);
+  assert.match(b.text, /UNLISTED/);
+  assert.match(b.text, /127\.0\.0\.1:4747\/api\/projects\/e1\/youtube/);
+  const doc2 = { ...doc, moves: { "cut:e1": { to: 6, kind: "publish", chat: "ch-pkg" } } };
+  const it2 = byId(workshopItems(data, doc2, null, now));
+  assert.equal(it2["cut:e1"].station, 6);
+  assert.match(dropRule(it2["cut:e1"], 7).why, /on its way|forward|station|board/);
+});
