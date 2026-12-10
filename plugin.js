@@ -264,7 +264,7 @@ export function workshopItems(data, doc, sug, now = Date.now()) {
   if (feed) {
     const yt = Array.isArray(feed.youtube) ? feed.youtube : [];
     if (yt.length) for (let i = out.length - 1; i >= 0; i--) if (out[i].status === "published") out.splice(i, 1);
-    for (const v of yt) out.push({ id: v.id, title: v.title, station: 7, type: "long", needs: false, since: v.at, open: { link: v.url }, status: "published", thumb: v.thumb, wide: true, brand: "bravebrand", live: true });
+    for (const v of yt) out.push({ id: v.id, title: v.title, station: 7, type: "long", needs: false, since: v.at, open: { link: v.url }, status: "published", thumb: v.thumb, wide: true, brand: "bravebrand", live: true, stats: v.stats || null });
     for (const p of Array.isArray(feed.social) ? feed.social : [])
       out.push({ id: p.id, title: p.title, station: 6, type: "reel", needs: false, since: p.at, open: p.links && p.links[0] ? { link: p.links[0].url } : null,
         status: p.status === "scheduled" ? "scheduled" : "posted", thumb: p.thumb || null, brand: p.brand, platforms: p.platforms || [], when: p.at, live: true });
@@ -406,6 +406,11 @@ const WB_CSS = `
 .wb-line{display:flex;gap:4px}.wb-line i{flex:1;height:5px;border-radius:3px;background:color-mix(in srgb,currentColor 10%,transparent)}
 .wb-line i.done{background:color-mix(in srgb,var(--c) 45%,transparent)}.wb-line i.here{background:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 30%,transparent)}
 .wb-sb p{margin:0;font-size:13.5px;line-height:1.5}.wb-sb p.ev{color:var(--text-subtle);font-size:12.5px}
+.wb-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.wb-stats div{border-radius:10px;padding:10px 12px;background:color-mix(in srgb,currentColor 6%,transparent);display:grid;gap:2px}
+.wb-stats b{font-size:20px;font-weight:650;letter-spacing:-.01em}.wb-stats span{font-size:12px;color:var(--text-subtle)}
+.wb-stats small{font-size:11px;color:var(--text-subtle);opacity:.8}
+.wb-stats .up b{color:#5BD08A}.wb-stats .down b{color:#F58078}
 .wb-acts{display:flex;flex-wrap:wrap;gap:8px}
 .wb-acts a,.wb-acts button{font:inherit;font-size:13px;font-weight:600;text-decoration:none;border-radius:9px;padding:8px 13px;cursor:pointer;border:1px solid color-mix(in srgb,currentColor 14%,transparent);background:transparent;color:var(--text-standard)}
 .wb-acts .main{background:#BDDDF0;color:#16314C;border-color:transparent}
@@ -421,6 +426,13 @@ const STATUS_WORDS = {
   editing: "In Cutline", exported: "Exported",
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const kfmt = (n) => (n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + "k" : String(n)).replace(".0", "");
+/** One line for a published video's card: views, and how that compares with the typical video of its type. */
+export function statLine(st) {
+  if (!st || st.views == null) return "";
+  const vs = st.vs != null ? ` · ${st.vs}× typical` : st.age != null && st.age < 7 ? ` · day ${st.age}` : "";
+  return `${kfmt(st.views)} views${vs}`;
+}
 const ago = (s) => { const t = Date.parse(s || ""); if (isNaN(t)) return ""; const d = Math.floor((Date.now() - t) / 864e5); return d <= 0 ? "today" : d === 1 ? "1 day" : `${d} days`; };
 
 /** Draws the board in `root`: one column per station, one card per piece. `open(item)` runs on click. */
@@ -491,6 +503,7 @@ export function mountBoard(root, open, hooks = {}) {
   function words(it) {
     if (it.type === "idea") return it.open && it.open.chat ? "In its chat" : "In the garden";
     if (it.handed) return HANDED[it.handed] || "Handed over";
+    if (it.stats && statLine(it.stats)) return statLine(it.stats);
     if (it.type === "lesson") return "Suggestion";
     if ((it.type === "clip" || it.type === "thumb") && it.status === "idea") return "Planned";
     if (it.type === "reel") return `${it.status === "scheduled" ? "Scheduled" : "Posted"} ${day(it.when)}${it.platforms && it.platforms.length ? " · " + it.platforms.map((x) => PL[x] || x).join(" ") : ""}`;
@@ -503,13 +516,20 @@ export function mountBoard(root, open, hooks = {}) {
   root.ownerDocument.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pane.hidden) close(); });
   const LINKS = { long: "Watch on YouTube", reel: "Open the post", edit: "Open in Cutline", clip: "Open in Cutline" };
   const NEXT = { edit: ["Brief Otto to edit", "Otto gets the recording and sends an edit plan first."], clips: ["Ask Otto for clips", "Otto lists the moments first, then cuts after your go."], package: ["Send to the Package desk", "Titles across angles first, then thumbnails and description."] };
+  const tiles = (st) => {
+    const t = [];
+    if (st.views != null) t.push([kfmt(st.views), "views", st.vs != null ? `${st.vs}× typical at ${st.window === "d28" ? "28" : "7"} days` : st.age != null ? `day ${st.age}, too early to compare` : "", st.vs == null ? "" : st.vs >= 1.2 ? "up" : st.vs <= 0.8 ? "down" : ""]);
+    if (st.ctr != null) t.push([`${st.ctr}%`, "click-through", "thumbnail, last 28 days", ""]);
+    if (st.pct != null) t.push([`${st.pct}%`, "watched", "average of the video", ""]);
+    return t.length ? `<div class="wb-stats">${t.map(([v, l, n, c]) => `<div class="${c}"><b>${esc(v)}</b><span>${esc(l)}</span>${n ? `<small>${esc(n)}</small>` : ""}</div>`).join("")}</div>` : "";
+  };
   /** The detail pop-up: what the piece is, where it is in the line, and what can be done with it from here. */
   function pop(it) {
     popId = it.id;
     const i = it.station, who = (it.who && WHO[it.who]) || ST_WHO[i];
     const img = it.thumb && /^(https:|data:image\/)/.test(it.thumb) ? it.thumb : "";
     const tall = it.type === "reel" || it.type === "clip";
-    const facts = [STATIONS[i][1], who[0], words(it), it.since && it.type !== "reel" ? ago(it.since) : "", it.brand === "paul-counsel" ? "Paul Counsel" : "", it.project || ""].filter(Boolean);
+    const facts = [STATIONS[i][1], who[0], it.stats ? "Published" : words(it), it.since && it.type !== "reel" ? ago(it.since) : "", it.brand === "paul-counsel" ? "Paul Counsel" : "", it.project || ""].filter(Boolean);
     const line = STATIONS.slice(0, 8).map(([, n], k) => `<i class="${k < i ? "done" : k === i ? "here" : ""}" style="--c:${ST_COL[k]}" title="${esc(n)}"></i>`).join("");
     const acts = [];
     if (it.open && it.open.link) acts.push(`<a class="main" href="${esc(it.open.link)}" target="_blank" rel="noreferrer">${esc(LINKS[it.type] || "Open")}</a>`);
@@ -534,6 +554,7 @@ export function mountBoard(root, open, hooks = {}) {
         <div class="wb-st"><svg viewBox="-12 -12 24 24" aria-hidden="true">${ST_ICON[STATIONS[i][0]]}</svg>${esc(STATIONS[i][1])}</div>
         <div class="wb-ht">${img && !/^https:/.test(img) ? `<img class="${tall ? "tall" : ""}" src="${esc(img)}" alt="">` : ""}<h2>${esc(it.title || "Untitled")}</h2></div>
         <div class="wb-facts">${facts.slice(1).map((f) => `<span>${esc(f)}</span>`).join("")}</div>
+        ${it.stats ? tiles(it.stats) : ""}
         ${i < 8 ? `<div class="wb-line">${line}</div>` : ""}
         ${more}
         <div class="wb-acts">${acts.join("")}</div>

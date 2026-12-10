@@ -69,3 +69,11 @@ test("removed cards leave the board; ideas let go the garden's way", () => {
   assert.equal(it["cut:c1"], undefined);
   assert.ok(it.yt1);
 });
+
+test("published videos carry a short stats line", async () => {
+  const { statLine } = await import("../plugin.js");
+  assert.equal(statLine({ views: 8991, vs: 1.81, age: 17 }), "9k views · 1.81× typical");
+  assert.equal(statLine({ views: 686, age: 3 }), "686 views · day 3");
+  assert.equal(statLine({ views: 1647 }), "1.6k views");
+  assert.equal(statLine(null), "");
+});
