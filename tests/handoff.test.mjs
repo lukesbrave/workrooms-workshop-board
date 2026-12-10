@@ -62,3 +62,10 @@ test("briefs go to the right agent and ask for a plan first", () => {
   assert.match(p.text, /project e1/);
   assert.match(brief("clips", it["cut:e1"]).text, /edit\.example/);
 });
+
+test("removed cards leave the board; ideas let go the garden's way", () => {
+  const doc = { ...emptyDoc(), settings: { "hide:cut:c1": { on: true }, "hide:yt1": { on: false } } };
+  const it = byId(workshopItems(data, doc, null, now));
+  assert.equal(it["cut:c1"], undefined);
+  assert.ok(it.yt1);
+});

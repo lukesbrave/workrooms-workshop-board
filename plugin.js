@@ -272,6 +272,9 @@ export function workshopItems(data, doc, sug, now = Date.now()) {
       out.push({ id: e.id, title: e.title, station: e.clip ? 4 : 3, type: e.clip ? "clip" : "edit", needs: false, since: e.at, open: { link: e.url },
         status: e.rendered ? "exported" : "editing", thumb: e.thumb || null, brand: e.brand, who: e.who, project: e.project || "", cut: e.id.replace(/^cut:/, "") });
   }
+  // Removed from the board by Luke (settings "hide:<id>"): only the board forgets them; nothing is deleted at the source.
+  const settings = (doc && doc.settings) || {};
+  for (let k = out.length - 1; k >= 0; k--) if ((settings["hide:" + out[k].id] || {}).on) out.splice(k, 1);
   // Handoffs made by dragging (doc.moves) and edits Luke has locked (doc.locks).
   const moves = (doc && doc.moves) || {}, locks = (doc && doc.locks) || {};
   for (const it of out.slice()) {
@@ -286,7 +289,7 @@ export function workshopItems(data, doc, sug, now = Date.now()) {
       out.push({ id: "clips:" + it.id, title: `Clips from ${it.title}`, station: 4, type: "clip", needs: false, since: c.at || "", open: { chat: c.chat }, handed: "clips", who: "Otto", brand: it.brand });
     }
   }
-  return out;
+  return out.filter((it) => !(settings["hide:" + it.id] || {}).on);
 }
 
 /** May `it` be dropped on station `to`? `kind` names the handoff; `why` says why not (empty: say nothing). */
@@ -391,7 +394,9 @@ const WB_CSS = `
 .wb-sheet{position:relative;width:min(520px,100%);max-height:100%;overflow:auto;border-radius:16px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 12%,transparent);box-shadow:0 20px 60px rgba(0,0,0,.45)}
 .wb-hero{background:#000;display:grid;place-items:center}.wb-hero img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
 .wb-hero.tall img{width:auto;height:300px;aspect-ratio:9/16}
-.wb-sheet .x{position:absolute;top:10px;right:10px;width:30px;height:30px;border-radius:50%;border:0;cursor:pointer;font-size:18px;line-height:1;background:rgba(0,0,0,.55);color:#fff}
+.wb-sheet .x{all:unset;box-sizing:border-box;position:absolute;top:10px;right:10px;z-index:1;width:30px;height:30px;min-width:30px;padding:0;margin:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:rgba(0,0,0,.55);color:#fff}
+.wb-sheet .x svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.wb-sheet .x:hover{background:rgba(0,0,0,.75)}.wb-sheet .x:focus-visible{outline:2px solid #BDDDF0}
 .wb-sb{padding:18px 20px 20px;display:grid;gap:12px}
 .wb-st{display:flex;align-items:center;gap:7px;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:600;color:var(--c)}
 .wb-st svg{width:16px;height:16px}.wb-st svg *{fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -404,6 +409,7 @@ const WB_CSS = `
 .wb-acts{display:flex;flex-wrap:wrap;gap:8px}
 .wb-acts a,.wb-acts button{font:inherit;font-size:13px;font-weight:600;text-decoration:none;border-radius:9px;padding:8px 13px;cursor:pointer;border:1px solid color-mix(in srgb,currentColor 14%,transparent);background:transparent;color:var(--text-standard)}
 .wb-acts .main{background:#BDDDF0;color:#16314C;border-color:transparent}
+.wb-acts .rm{margin-left:auto;color:#F58078;border-color:color-mix(in srgb,#F58078 35%,transparent)}
 .wb-acts .go{background:var(--c);color:#16314C;border-color:transparent}
 .wb-why{color:var(--text-subtle)!important;font-size:12.5px!important}
 .wb-note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:24px;color:var(--text-subtle)}
@@ -447,7 +453,7 @@ export function mountBoard(root, open, hooks = {}) {
   const WHO = { Otto: ["Otto", "O", "#F2B705"], Claude: ["Claude", "C", "#D97757"], Luke: ["Luke", "L", "#BDDDF0"], "Package desk": ["Package desk", "PD", "#EB86C7"] };
   const HANDED = { edit: "Briefed Otto: edit plan first", clips: "Asked Otto for clips", package: "With the Package desk" };
   const toast = root.querySelector(".wb-toast");
-  let dragIt = null, toastTimer = 0, waiting = null;
+  let dragIt = null, toastTimer = 0, waiting = null, lastUndo = null;
   function say(html, ms = 6000) {
     clearTimeout(toastTimer);
     toast.innerHTML = html; toast.hidden = false;
@@ -455,7 +461,8 @@ export function mountBoard(root, open, hooks = {}) {
   }
   toast.onclick = (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.do === "undo" && waiting) { clearTimeout(waiting.timer); waiting = null; say("Undone. Nothing was sent.", 3000); }
+    if (b.dataset.do === "unremove" && lastUndo) { lastUndo(); lastUndo = null; say("Back on the board.", 3000); }
+    else if (b.dataset.do === "undo" && waiting) { clearTimeout(waiting.timer); waiting = null; say("Undone. Nothing was sent.", 3000); }
     else if (b.dataset.do === "open" && b.dataset.chat) { toast.hidden = true; open({ open: { chat: b.dataset.chat } }); }
   };
   /** A drop waits 10 seconds for Undo, then briefs the desk. One at a time. */
@@ -516,11 +523,13 @@ export function mountBoard(root, open, hooks = {}) {
     if (r2 && r2.ok && !r.ok) acts.push(`<button type="button" class="go" data-a="next" data-k="clips">${esc(NEXT.clips[0])}</button>`);
     if (it.type === "edit" && !it.handed && hooks.lock) acts.push(`<button type="button" data-a="lock">${it.locked ? "Unlock edit" : "Lock edit (final)"}</button>`);
     if (i === 3 && it.locked && dropRule(it, 4).ok) acts.push(`<button type="button" data-a="next" data-k="clips">${esc(NEXT.clips[0])}</button>`);
-    const note = it.live ? "" : r.ok ? NEXT[r.kind][1] : (r.why || (r2 && r2.why) || "");
+    if (hooks.remove) acts.push(`<button type="button" class="rm" data-a="remove">${it.type === "idea" ? "Let it go" : "Remove from board"}</button>`);
+    const why = (r.why || (r2 && r2.why) || "");
+    const note = it.live ? "" : r.ok ? NEXT[r.kind][1] : /isn't on the board yet|One station/.test(why) ? "" : why;
     const more = it.type === "lesson" ? `${it.why ? `<p>${esc(it.why)}</p>` : ""}${it.evidence ? `<p class="ev">Evidence: ${esc(it.evidence)}</p>` : ""}` : "";
     pane.innerHTML = `<div class="wb-sheet" role="dialog" aria-label="${esc(it.title || "Card")}" style="--c:${ST_COL[i]}">
       ${img && /^https:/.test(img) ? `<div class="wb-hero${tall ? " tall" : ""}"><img src="${esc(img)}" alt=""></div>` : ""}
-      <button type="button" class="x" data-a="close" aria-label="Close">×</button>
+      <button type="button" class="x" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <div class="wb-sb">
         <div class="wb-st"><svg viewBox="-12 -12 24 24" aria-hidden="true">${ST_ICON[STATIONS[i][0]]}</svg>${esc(STATIONS[i][1])}</div>
         <div class="wb-ht">${img && !/^https:/.test(img) ? `<img class="${tall ? "tall" : ""}" src="${esc(img)}" alt="">` : ""}<h2>${esc(it.title || "Untitled")}</h2></div>
@@ -537,6 +546,12 @@ export function mountBoard(root, open, hooks = {}) {
       if (a === "close") close();
       else if (a === "chat" || a === "garden") { close(); open(it); }
       else if (a === "next") { close(); hand(it, b.dataset.k); }
+      else if (a === "remove") {
+        const undo = hooks.remove(it);
+        close(); items = items.filter((z) => z !== it); draw();
+        lastUndo = undo;
+        say(`<span>${it.type === "idea" ? "Let go" : "Removed from the board"}: <b>${esc(it.title)}</b>${it.type === "idea" ? " (it's in the garden's Let go pile)" : ""}.</span><button type="button" data-do="unremove">Undo</button>`, 8000);
+      }
       else if (a === "lock") { hooks.lock(it, !it.locked); it.locked = !it.locked; draw(); pop(it); }
       else if ((a === "add" || a === "dismiss") && hooks.decide) { hooks.decide(it, a === "add" ? "added" : "dismissed"); close(); items = items.filter((z) => z !== it); draw(); say(a === "add" ? `<span>Added <b>${esc(it.title)}</b> to the Idea garden.</span>` : "<span>Dismissed.</span>", 4000); }
     };
@@ -552,7 +567,7 @@ export function mountBoard(root, open, hooks = {}) {
       const col = document.createElement("section");
       col.className = "wb-col" + (i === 8 ? " extra" : "");
       col.style.setProperty("--c", ST_COL[i]);
-      col.innerHTML = `<div class="wb-ch">${svgOf(icon)}<span>${esc(name)}</span><span class="n">${here.length}</span>${needs ? `<span class="need">${needs} need${needs === 1 ? "s" : ""} you</span>` : ""}</div><div class="wb-bar"></div><div class="wb-list"></div>`;
+      col.innerHTML = `<div class="wb-ch">${svgOf(icon)}<span>${esc(name)}</span><span class="n">${here.length}</span>${needs ? `<span class="need" title="Waiting on a decision from you">${needs} waiting on you</span>` : ""}</div><div class="wb-bar"></div><div class="wb-list"></div>`;
       const list = col.querySelector(".wb-list");
       col.addEventListener("dragover", (e) => {
         if (!dragIt) return;
@@ -665,6 +680,21 @@ export function apply(ctx) {
       const st = createStore(s, snap.scope || "", () => { if (!gone) load(); });
       const hooks = {
         lock: (it, on) => st.set("locks", it.id, { on }),
+        // Remove from the board, with an undo. An idea is let go the garden's way (it lands in the Let go pile);
+        // anything else is only hidden here: no YouTube video, post, Cutline edit or Content OS card is deleted.
+        remove(it) {
+          const doc = st.doc();
+          if (it.type === "idea") {
+            const was = doc.pos[it.id] ? { ...doc.pos[it.id] } : null;
+            const { t, ...keep } = was || {};
+            st.set("pos", it.id, { x: 0, y: 0, g: null, into: null, c: null, ...keep, where: "gone" });
+            load();
+            return () => { if (was) { const { t: _t, ...back } = was; st.set("pos", it.id, back); } else st.set("pos", it.id, { x: 0, y: 0, g: null, where: "canvas", into: null, c: null }); load(); };
+          }
+          st.set("settings", "hide:" + it.id, { on: true });
+          load();
+          return () => { st.set("settings", "hide:" + it.id, { on: false }); load(); };
+        },
         // Same entries the Idea garden writes: the idea as a pending card, and Luke's choice in settings ("learn:<id>").
         decide(it, d) {
           if (!it.sid) return;
