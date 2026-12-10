@@ -281,7 +281,7 @@ export function workshopItems(data, doc, sug, now = Date.now()) {
     if (locks[it.id] && locks[it.id].on) it.locked = true;
     const m = moves[it.id];
     if (m && m.chat && typeof m.to === "number" && m.to > it.station) {
-      it.station = m.to; it.handed = m.kind; it.open = { chat: m.chat }; it.who = m.kind === "package" ? "Package desk" : "Otto"; it.needs = false; it.live = false;
+      it.station = m.to; it.handed = m.kind; it.open = { chat: m.chat }; it.who = m.kind === "package" || m.kind === "publish" ? "Package desk" : "Otto"; it.needs = false; it.live = false;
     }
     const c = moves["clips:" + it.id];
     if (c && c.chat) {
@@ -297,13 +297,14 @@ export function dropRule(it, to) {
   const from = it.station;
   if (to === from) return { ok: false, why: "" };
   if (it.live) return { ok: false, why: "This one is live on YouTube or Social studio, so it stays where it really is." };
-  if (it.handed) return { ok: false, why: "Already handed over. Open the card to see its chat." };
+  if (from === 5 && to === 6 && it.handed === "package") return it.cut ? { ok: true, kind: "publish" } : { ok: false, why: "This card has no Cutline edit to send." };
+  if (it.handed) return { ok: false, why: it.handed === "publish" ? "Already on its way to YouTube. Open the card to see its chat." : "Already handed over. Open the card to see its chat." };
   if (to < from) return { ok: false, why: "Cards only move forward. Tell the desk in its chat what needs redoing." };
   if (to === 5 && (it.type === "clip" || it.type === "reel" || it.type === "thumb")) return { ok: false, why: "Package is for long-form YouTube videos, so clips don't go there." };
   if (from === 2 && to === 3 && it.type === "long") return { ok: true, kind: "edit" };
   if (from === 3 && to === 4 && it.type === "edit") return it.clipsAsked ? { ok: false, why: "Otto already has the clips for this one." } : { ok: true, kind: "clips" };
   if (from === 3 && to === 5 && it.type === "edit") return it.locked ? { ok: true, kind: "package" } : { ok: false, why: "Lock the edit first (the lock on its card): only a finished long-form edit goes to Package." };
-  if (from === 5 && to === 6) return { ok: false, why: "Sending to YouTube as unlisted comes with the next backend update." };
+  if (from === 5 && to === 6) return { ok: false, why: "Only a locked edit the Package desk has packaged goes to YouTube." };
   return { ok: false, why: to === from + 1 ? "That handoff isn't on the board yet." : "One station at a time." };
 }
 
@@ -318,6 +319,10 @@ export function brief(kind, it) {
   if (kind === "clips") {
     const text = `Cut clips from "${t}": ${link}\n\nFirst a short list of the moments you'd pull, with timestamps and why each works as a reel. Wait for my go before you cut.`;
     return { name: `🎬 Clips · ${t}`, agent: OTTO, who: "Otto", text, canvas: `# Clips · ${t}\n\n${text}\n` };
+  }
+  if (kind === "publish") {
+    const text = `Luke approved uploading "${t}" to YouTube as UNLISTED (dropped on Publish in the Workshop board). Use the title he picked, the description from your DESCRIPTION.md with all its links, and the chosen thumbnail:\nPOST http://127.0.0.1:4747/api/projects/${it.cut}/youtube {"title", "description", "tags", "thumbnail": "<path to the JPEG/PNG, under 2 MB>"}\nIt stays unlisted: never ask for public. Check GET on the same address until it says done, then post the YouTube Studio link here so Luke can look it over and make it public himself. If he hasn't picked the title or thumbnail yet, ask him first and don't upload.`;
+    return { name: "", agent: PACKAGE_DESK, who: "the Package desk", text, canvas: "", same: true };
   }
   const text = `Package "${t}" for YouTube. The locked edit is in Cutline: ${link}${it.cut ? ` (project ${it.cut}; read the transcript there)` : ""}\n\nSame as the Long Way: titles across angles first, then the thumbnail brief and description once I've picked.`;
   return { name: `📦 Package · ${t}`, agent: PACKAGE_DESK, who: "the Package desk", text, canvas: `# Package · ${t}\n\n${text}\n` };
@@ -463,7 +468,7 @@ export function mountBoard(root, open, hooks = {}) {
   }, { passive: false });
   setZoom(zoom);
   const WHO = { Otto: ["Otto", "O", "#F2B705"], Claude: ["Claude", "C", "#D97757"], Luke: ["Luke", "L", "#BDDDF0"], "Package desk": ["Package desk", "PD", "#EB86C7"] };
-  const HANDED = { edit: "Briefed Otto: edit plan first", clips: "Asked Otto for clips", package: "With the Package desk" };
+  const HANDED = { edit: "Briefed Otto: edit plan first", clips: "Asked Otto for clips", package: "With the Package desk", publish: "Uploading to YouTube, unlisted" };
   const toast = root.querySelector(".wb-toast");
   let dragIt = null, toastTimer = 0, waiting = null, lastUndo = null;
   function say(html, ms = 6000) {
@@ -480,7 +485,7 @@ export function mountBoard(root, open, hooks = {}) {
   /** A drop waits 10 seconds for Undo, then briefs the desk. One at a time. */
   function hand(it, kind) {
     if (waiting) { clearTimeout(waiting.timer); fire(waiting); }
-    const who = kind === "package" ? "the Package desk" : "Otto";
+    const who = kind === "package" || kind === "publish" ? "the Package desk" : "Otto";
     const w = { it, kind, timer: 0 };
     let left = 10;
     const tick = () => say(`<span>Briefing ${who} on <b>${esc(it.title)}</b> in ${left}s</span><button type="button" data-do="undo">Undo</button>`, 0);
@@ -490,7 +495,7 @@ export function mountBoard(root, open, hooks = {}) {
   }
   function fire(w) {
     clearInterval(w.timer);
-    const who = w.kind === "package" ? "the Package desk" : "Otto";
+    const who = w.kind === "package" || w.kind === "publish" ? "the Package desk" : "Otto";
     say(`<span>Opening a chat with ${who}…</span>`, 0);
     Promise.resolve(hooks.handoff ? hooks.handoff(w.it, w.kind) : Promise.reject(new Error("This board can't hand over yet.")))
       .then((chat) => say(`<span>Briefed ${who} on <b>${esc(w.it.title)}</b>.</span><button type="button" data-do="open" data-chat="${esc(chat || "")}">Open chat</button>`, 12000))
@@ -515,7 +520,7 @@ export function mountBoard(root, open, hooks = {}) {
   pane.addEventListener("click", (e) => { if (e.target === pane) close(); });
   root.ownerDocument.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pane.hidden) close(); });
   const LINKS = { long: "Watch on YouTube", reel: "Open the post", edit: "Open in Cutline", clip: "Open in Cutline" };
-  const NEXT = { edit: ["Brief Otto to edit", "Otto gets the recording and sends an edit plan first."], clips: ["Ask Otto for clips", "Otto lists the moments first, then cuts after your go."], package: ["Send to the Package desk", "Titles across angles first, then thumbnails and description."] };
+  const NEXT = { edit: ["Brief Otto to edit", "Otto gets the recording and sends an edit plan first."], clips: ["Ask Otto for clips", "Otto lists the moments first, then cuts after your go."], package: ["Send to the Package desk", "Titles across angles first, then thumbnails and description."], publish: ["Upload to YouTube (unlisted)", "The Package desk uploads it unlisted with your title, description and thumbnail, then posts the YouTube Studio link. You make it public."] };
   const tiles = (st) => {
     const t = [];
     if (st.views != null) t.push([kfmt(st.views), "views", st.vs != null ? `${st.vs}× typical at ${st.window === "d28" ? "28" : "7"} days` : st.age != null ? `day ${st.age}, too early to compare` : "", st.vs == null ? "" : st.vs >= 1.2 ? "up" : st.vs <= 0.8 ? "down" : ""]);
@@ -625,7 +630,7 @@ export function mountBoard(root, open, hooks = {}) {
         if (img && it.wide) b.classList.add("has-img");
         b.innerHTML = `${top}<span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span>`;
         b.onclick = () => pop(it);
-        if (!it.live && !it.handed) {
+        if (!it.live && (!it.handed || it.handed === "package")) {
           b.draggable = true;
           b.addEventListener("dragstart", (e) => { dragIt = it; b.classList.add("dragging"); try { e.dataTransfer.setData("text/plain", it.title || ""); e.dataTransfer.effectAllowed = "move"; } catch {} });
           b.addEventListener("dragend", () => { dragIt = null; b.classList.remove("dragging"); clearDrop(); });
@@ -727,6 +732,13 @@ export function apply(ctx) {
         },
         async handoff(it, kind) {
           const b = brief(kind, it);
+          // Publishing carries on in the Package desk's chat for this video: no new chat.
+          if (b.same && it.open && it.open.chat) {
+            s.messages.send(it.open.chat, b.text, [b.agent]);
+            st.set("moves", it.id, { to: 6, kind, chat: it.open.chat, at: new Date().toISOString(), title: it.title || "" });
+            load();
+            return it.open.chat;
+          }
           const id = crypto.randomUUID();
           const members = [b.agent, ...watchersOf(st.doc(), b.agent)];
           const { ready } = s.channelWrites.start(id, b.name.slice(0, 110), members, undefined, true, { canvas: b.canvas, apply: () => s.canvas.save(id, b.canvas, undefined) });
