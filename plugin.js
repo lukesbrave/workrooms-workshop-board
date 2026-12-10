@@ -57,6 +57,11 @@ export const niceDate = (s) => {
   return m ? `${+m[3]} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+m[2] - 1]} ${m[1]}` : s || "an unknown date";
 };
 /** What Luke chose for one suggestion: "added", "dismissed" or null. */
+/** A Learn suggestion as idea text, the same words the Idea garden writes when it adds one. */
+export const learnText = (x, read) =>
+  [x.title, x.why, `From Learn (station 8), read of ${read || "unknown date"}.${x.evidence ? ` Evidence: ${x.evidence};` : ""} bets in content-workshop/stations/8-learn/LEDGER.md.`]
+    .filter(Boolean).join("\n\n");
+
 export const decisionOf = (doc, id) => {
   const d = (((doc && doc.settings) || {})[`learn:${id}`] || {}).d;
   return d === "added" || d === "dismissed" ? d : null;
@@ -215,7 +220,7 @@ export function createStore(session, scope, changed) {
 
 export const STATIONS = [
   ["idea", "Idea garden"], ["script", "Script desk"], ["shoot", "Shoot"], ["edit", "Edit"],
-  ["clips", "Clips"], ["package", "Package"], ["publish", "Publish"], ["learn", "Learn"],
+  ["clips", "Clips"], ["package", "Package"], ["publish", "Publish"], ["learn", "Learn"], ["suggest", "Suggestions"],
 ];
 export const DOT = {
   idea: ["#0E7A45", "Idea"], long: ["#3D8BFF", "Long video"], clip: ["#F2B705", "Clip or post"],
@@ -252,7 +257,7 @@ export function workshopItems(data, doc, sug, now = Date.now()) {
     const link = p.youtube || p.script || p.link || "";
     out.push({ id: p.id, title: p.title, station: st, type: kid ? (p.type === "thumbnail" ? "thumb" : "clip") : "long", needs: NEEDS.has(p.status), since: p.since || "", open: link ? { link } : null, status: p.status });
   }
-  if (sug) for (const x of sug.items) if (!decisionOf(doc, x.id)) out.push({ id: "learn:" + x.id, title: x.title, station: 7, type: "lesson", needs: true, since: sug.read || "", open: { garden: true } });
+  if (sug) for (const x of sug.items) if (!decisionOf(doc, x.id)) out.push({ id: "learn:" + x.id, title: x.title, station: 8, type: "lesson", needs: true, since: sug.read || "", open: { garden: true }, why: x.why || "", evidence: x.evidence || "", lane: x.lane || "", sid: x.id, raw: x, read: sug.read || "" });
   // What's really out and really being cut (tools/live-feed.py): YouTube, Social studio, Cutline. Truer than the cards,
   // so a published card is dropped when the live list has published videos.
   const feed = data && data.live;
@@ -324,12 +329,13 @@ const ST_ICON = {
   package: '<rect x="-10" y="-8" width="20" height="16" rx="2"/><circle cx="-4" cy="-2" r="2"/><path d="M-10 6l6-5 5 4 3-2 6 5"/>',
   publish: '<path d="M10-10L-10-2l7 3 3 7z"/><path d="M10-10L-3 1"/>',
   learn: '<path d="M-10 9h20M-7 9V2M-2 9V-3M3 9V-7M8 9V-1"/>',
+  suggest: '<path d="M0-10l2.6 6.2L9-3.2l-5 4.4L5.6 8 0 4.6-5.6 8-4 1.2-9-3.2l6.4-.6z"/>',
 };
 // One colour per station (column header and its count), so the line reads left to right at a glance.
-export const ST_COL = ["#34C77B", "#8B7CFF", "#FF6B6B", "#F2B705", "#FF8A00", "#EB86C7", "#3D8BFF", "#2EC4B6"];
+export const ST_COL = ["#34C77B", "#8B7CFF", "#FF6B6B", "#F2B705", "#FF8A00", "#EB86C7", "#3D8BFF", "#2EC4B6", "#9FD8B4"];
 // Who has a piece at each station: [name, initials, colour]. Ideas still in the garden are Luke's.
 export const ST_WHO = [["Luke", "L", "#BDDDF0"], ["Script desk", "SD", "#8B7CFF"], ["Luke", "L", "#BDDDF0"], ["Otto", "O", "#F2B705"],
-  ["Otto", "O", "#F2B705"], ["Package desk", "PD", "#EB86C7"], ["Luke", "L", "#BDDDF0"], ["Learn", "Le", "#2EC4B6"]];
+  ["Otto", "O", "#F2B705"], ["Package desk", "PD", "#EB86C7"], ["Luke", "L", "#BDDDF0"], ["Learn", "Le", "#2EC4B6"], ["Learn", "Le", "#2EC4B6"]];
 const WB_CSS = `
 .wb{position:relative;width:100%;height:100%;min-height:70vh;display:flex;flex-direction:column;color:var(--text-standard);background:var(--surface-base);font-family:"BB Geist","Inter Variable",system-ui,sans-serif;font-size:13.5px}
 .wb *{box-sizing:border-box}
@@ -376,6 +382,30 @@ const WB_CSS = `
 .wb-toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;max-width:min(560px,90%);padding:10px 12px 10px 16px;border-radius:10px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 14%,transparent);box-shadow:0 8px 28px rgba(0,0,0,.35);font-size:13px;z-index:5}
 .wb-toast[hidden]{display:none}
 .wb-toast button{font:inherit;font-size:12.5px;font-weight:600;border:0;border-radius:7px;padding:5px 11px;cursor:pointer;background:#BDDDF0;color:#16314C;flex:none}
+.wb-col.extra{margin-left:14px;background:transparent;border:1.5px dashed color-mix(in srgb,currentColor 14%,transparent)}
+.wb-zoom{display:flex;align-items:center;gap:2px;background:color-mix(in srgb,currentColor 6%,transparent);border-radius:8px;padding:2px}
+.wb-zoom button{font:inherit;font-size:15px;line-height:1;border:0;background:transparent;color:var(--text-standard);width:26px;height:24px;border-radius:6px;cursor:pointer}
+.wb-zoom button:hover{background:var(--surface-panel)}.wb-zoom .z{font-size:11.5px;color:var(--text-subtle);min-width:38px;text-align:center}
+.wb-pop{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:24px;background:rgba(0,0,0,.45);backdrop-filter:blur(2px)}
+.wb-pop[hidden]{display:none}
+.wb-sheet{position:relative;width:min(520px,100%);max-height:100%;overflow:auto;border-radius:16px;background:var(--surface-panel);border:1px solid color-mix(in srgb,currentColor 12%,transparent);box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.wb-hero{background:#000;display:grid;place-items:center}.wb-hero img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.wb-hero.tall img{width:auto;height:300px;aspect-ratio:9/16}
+.wb-sheet .x{position:absolute;top:10px;right:10px;width:30px;height:30px;border-radius:50%;border:0;cursor:pointer;font-size:18px;line-height:1;background:rgba(0,0,0,.55);color:#fff}
+.wb-sb{padding:18px 20px 20px;display:grid;gap:12px}
+.wb-st{display:flex;align-items:center;gap:7px;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:600;color:var(--c)}
+.wb-st svg{width:16px;height:16px}.wb-st svg *{fill:none;stroke:var(--c);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wb-ht{display:flex;gap:14px;align-items:flex-start}.wb-ht img{flex:none;width:112px;aspect-ratio:16/9;object-fit:cover;border-radius:8px}.wb-ht img.tall{width:64px;aspect-ratio:9/16}
+.wb-sb h2{flex:1;margin:0;font-size:20px;line-height:1.25;font-weight:600;padding-right:24px}
+.wb-facts{display:flex;flex-wrap:wrap;gap:6px}.wb-facts span{font-size:12px;color:var(--text-subtle);background:color-mix(in srgb,currentColor 7%,transparent);border-radius:6px;padding:3px 8px}
+.wb-line{display:flex;gap:4px}.wb-line i{flex:1;height:5px;border-radius:3px;background:color-mix(in srgb,currentColor 10%,transparent)}
+.wb-line i.done{background:color-mix(in srgb,var(--c) 45%,transparent)}.wb-line i.here{background:var(--c);box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 30%,transparent)}
+.wb-sb p{margin:0;font-size:13.5px;line-height:1.5}.wb-sb p.ev{color:var(--text-subtle);font-size:12.5px}
+.wb-acts{display:flex;flex-wrap:wrap;gap:8px}
+.wb-acts a,.wb-acts button{font:inherit;font-size:13px;font-weight:600;text-decoration:none;border-radius:9px;padding:8px 13px;cursor:pointer;border:1px solid color-mix(in srgb,currentColor 14%,transparent);background:transparent;color:var(--text-standard)}
+.wb-acts .main{background:#BDDDF0;color:#16314C;border-color:transparent}
+.wb-acts .go{background:var(--c);color:#16314C;border-color:transparent}
+.wb-why{color:var(--text-subtle)!important;font-size:12.5px!important}
 .wb-note{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:10px;padding:24px;color:var(--text-subtle)}
 `;
 const STATUS_WORDS = {
@@ -390,7 +420,7 @@ const ago = (s) => { const t = Date.parse(s || ""); if (isNaN(t)) return ""; con
 /** Draws the board in `root`: one column per station, one card per piece. `open(item)` runs on click. */
 /** `hooks.handoff(item, kind)` briefs the next desk (a promise of the chat id); `hooks.lock(item, on)` marks an edit locked. */
 export function mountBoard(root, open, hooks = {}) {
-  root.innerHTML = `<div class="wb-top"><b>The workshop</b><span class="sub"></span><span class="sp"></span><div class="wb-key"></div><div class="wb-seg" role="group" aria-label="Whose work"><button type="button" data-b="all">All</button><button type="button" data-b="bravebrand">BraveBrand</button><button type="button" data-b="paul-counsel">Paul Counsel</button></div></div><div class="wb-cols"></div><div class="wb-toast" role="status" hidden></div>`;
+  root.innerHTML = `<div class="wb-top"><b>The workshop</b><span class="sub"></span><span class="sp"></span><div class="wb-zoom" role="group" aria-label="Card size"><button type="button" data-z="-1" aria-label="Smaller">−</button><span class="z"></span><button type="button" data-z="1" aria-label="Bigger">+</button></div><div class="wb-key"></div><div class="wb-seg" role="group" aria-label="Whose work"><button type="button" data-b="all">All</button><button type="button" data-b="bravebrand">BraveBrand</button><button type="button" data-b="paul-counsel">Paul Counsel</button></div></div><div class="wb-cols"></div><div class="wb-toast" role="status" hidden></div><div class="wb-pop" hidden></div>`;
   const cols = root.querySelector(".wb-cols"), sub = root.querySelector(".sub");
   let items = [];
   const BKEY = "bravebrand.workshop.brand";
@@ -399,6 +429,21 @@ export function mountBoard(root, open, hooks = {}) {
   const paintSeg = () => seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.b === brand));
   seg.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; brand = b.dataset.b; try { localStorage.setItem(BKEY, brand); } catch {} paintSeg(); draw(); };
   paintSeg();
+  // Zoom: the buttons, or pinch / ⌘-scroll over the board. Kept per device.
+  const ZKEY = "bravebrand.workshop.zoom", ZS = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75];
+  let zoom = (() => { try { const z = Number(localStorage.getItem(ZKEY)); return ZS.includes(z) ? z : 1; } catch { return 1; } })();
+  const zl = root.querySelector(".wb-zoom .z");
+  const setZoom = (z) => { zoom = z; cols.style.zoom = String(z); zl.textContent = `${Math.round(z * 100)}%`; try { localStorage.setItem(ZKEY, String(z)); } catch {} };
+  const step = (d) => { const i = ZS.indexOf(zoom); setZoom(ZS[Math.max(0, Math.min(ZS.length - 1, i + d))]); };
+  root.querySelector(".wb-zoom").onclick = (e) => { const b = e.target.closest("button"); if (b) step(Number(b.dataset.z)); };
+  let wheelAt = 0;
+  cols.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    if (Date.now() - wheelAt < 120) return;
+    wheelAt = Date.now(); step(e.deltaY < 0 ? 1 : -1);
+  }, { passive: false });
+  setZoom(zoom);
   const WHO = { Otto: ["Otto", "O", "#F2B705"], Claude: ["Claude", "C", "#D97757"], Luke: ["Luke", "L", "#BDDDF0"], "Package desk": ["Package desk", "PD", "#EB86C7"] };
   const HANDED = { edit: "Briefed Otto: edit plan first", clips: "Asked Otto for clips", package: "With the Package desk" };
   const toast = root.querySelector(".wb-toast");
@@ -444,6 +489,59 @@ export function mountBoard(root, open, hooks = {}) {
     if (it.type === "reel") return `${it.status === "scheduled" ? "Scheduled" : "Posted"} ${day(it.when)}${it.platforms && it.platforms.length ? " · " + it.platforms.map((x) => PL[x] || x).join(" ") : ""}`;
     return STATUS_WORDS[it.status] || it.status || "";
   }
+  const pane = root.querySelector(".wb-pop");
+  let popId = null;
+  const close = () => { pane.hidden = true; pane.replaceChildren(); popId = null; };
+  pane.addEventListener("click", (e) => { if (e.target === pane) close(); });
+  root.ownerDocument.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pane.hidden) close(); });
+  const LINKS = { long: "Watch on YouTube", reel: "Open the post", edit: "Open in Cutline", clip: "Open in Cutline" };
+  const NEXT = { edit: ["Brief Otto to edit", "Otto gets the recording and sends an edit plan first."], clips: ["Ask Otto for clips", "Otto lists the moments first, then cuts after your go."], package: ["Send to the Package desk", "Titles across angles first, then thumbnails and description."] };
+  /** The detail pop-up: what the piece is, where it is in the line, and what can be done with it from here. */
+  function pop(it) {
+    popId = it.id;
+    const i = it.station, who = (it.who && WHO[it.who]) || ST_WHO[i];
+    const img = it.thumb && /^(https:|data:image\/)/.test(it.thumb) ? it.thumb : "";
+    const tall = it.type === "reel" || it.type === "clip";
+    const facts = [STATIONS[i][1], who[0], words(it), it.since && it.type !== "reel" ? ago(it.since) : "", it.brand === "paul-counsel" ? "Paul Counsel" : "", it.project || ""].filter(Boolean);
+    const line = STATIONS.slice(0, 8).map(([, n], k) => `<i class="${k < i ? "done" : k === i ? "here" : ""}" style="--c:${ST_COL[k]}" title="${esc(n)}"></i>`).join("");
+    const acts = [];
+    if (it.open && it.open.link) acts.push(`<a class="main" href="${esc(it.open.link)}" target="_blank" rel="noreferrer">${esc(LINKS[it.type] || "Open")}</a>`);
+    if (it.open && it.open.chat) acts.push(`<button type="button" class="main" data-a="chat">Open its chat</button>`);
+    if (it.open && it.open.garden && it.type === "idea") acts.push(`<button type="button" class="main" data-a="garden">Open in the Idea garden</button>`);
+    if (it.type === "lesson") acts.push(`<button type="button" class="main" data-a="add">Add to the garden</button><button type="button" data-a="dismiss">Dismiss</button>`);
+    const nextTo = i === 3 && it.locked ? 5 : i + 1;
+    const r = i < 8 && it.type !== "lesson" ? dropRule(it, nextTo) : { ok: false, why: "" };
+    const r2 = i === 3 && !it.locked ? dropRule(it, 4) : null;
+    if (r.ok) acts.push(`<button type="button" class="go" data-a="next" data-k="${r.kind}">${esc(NEXT[r.kind][0])}</button>`);
+    if (r2 && r2.ok && !r.ok) acts.push(`<button type="button" class="go" data-a="next" data-k="clips">${esc(NEXT.clips[0])}</button>`);
+    if (it.type === "edit" && !it.handed && hooks.lock) acts.push(`<button type="button" data-a="lock">${it.locked ? "Unlock edit" : "Lock edit (final)"}</button>`);
+    if (i === 3 && it.locked && dropRule(it, 4).ok) acts.push(`<button type="button" data-a="next" data-k="clips">${esc(NEXT.clips[0])}</button>`);
+    const note = it.live ? "" : r.ok ? NEXT[r.kind][1] : (r.why || (r2 && r2.why) || "");
+    const more = it.type === "lesson" ? `${it.why ? `<p>${esc(it.why)}</p>` : ""}${it.evidence ? `<p class="ev">Evidence: ${esc(it.evidence)}</p>` : ""}` : "";
+    pane.innerHTML = `<div class="wb-sheet" role="dialog" aria-label="${esc(it.title || "Card")}" style="--c:${ST_COL[i]}">
+      ${img && /^https:/.test(img) ? `<div class="wb-hero${tall ? " tall" : ""}"><img src="${esc(img)}" alt=""></div>` : ""}
+      <button type="button" class="x" data-a="close" aria-label="Close">×</button>
+      <div class="wb-sb">
+        <div class="wb-st"><svg viewBox="-12 -12 24 24" aria-hidden="true">${ST_ICON[STATIONS[i][0]]}</svg>${esc(STATIONS[i][1])}</div>
+        <div class="wb-ht">${img && !/^https:/.test(img) ? `<img class="${tall ? "tall" : ""}" src="${esc(img)}" alt="">` : ""}<h2>${esc(it.title || "Untitled")}</h2></div>
+        <div class="wb-facts">${facts.slice(1).map((f) => `<span>${esc(f)}</span>`).join("")}</div>
+        ${i < 8 ? `<div class="wb-line">${line}</div>` : ""}
+        ${more}
+        <div class="wb-acts">${acts.join("")}</div>
+        ${note ? `<p class="wb-why">${esc(note)}</p>` : ""}
+      </div></div>`;
+    pane.hidden = false;
+    pane.querySelector(".wb-sheet").onclick = (e) => {
+      const b = e.target.closest("[data-a]"); if (!b) return;
+      const a = b.dataset.a;
+      if (a === "close") close();
+      else if (a === "chat" || a === "garden") { close(); open(it); }
+      else if (a === "next") { close(); hand(it, b.dataset.k); }
+      else if (a === "lock") { hooks.lock(it, !it.locked); it.locked = !it.locked; draw(); pop(it); }
+      else if ((a === "add" || a === "dismiss") && hooks.decide) { hooks.decide(it, a === "add" ? "added" : "dismissed"); close(); items = items.filter((z) => z !== it); draw(); say(a === "add" ? `<span>Added <b>${esc(it.title)}</b> to the Idea garden.</span>` : "<span>Dismissed.</span>", 4000); }
+    };
+    const first = pane.querySelector(".wb-acts > *"); if (first) first.focus();
+  }
   function draw() {
     const keep = [...cols.querySelectorAll(".wb-list")].map((l) => l.scrollTop), keepX = cols.scrollLeft;
     cols.replaceChildren();
@@ -452,7 +550,7 @@ export function mountBoard(root, open, hooks = {}) {
       const here = shown.filter((z) => z.station === i).sort((a, b) => (b.needs - a.needs) || String(b.since).localeCompare(String(a.since)));
       const needs = here.filter((z) => z.needs).length;
       const col = document.createElement("section");
-      col.className = "wb-col";
+      col.className = "wb-col" + (i === 8 ? " extra" : "");
       col.style.setProperty("--c", ST_COL[i]);
       col.innerHTML = `<div class="wb-ch">${svgOf(icon)}<span>${esc(name)}</span><span class="n">${here.length}</span>${needs ? `<span class="need">${needs} need${needs === 1 ? "s" : ""} you</span>` : ""}</div><div class="wb-bar"></div><div class="wb-list"></div>`;
       const list = col.querySelector(".wb-list");
@@ -473,8 +571,8 @@ export function mountBoard(root, open, hooks = {}) {
       if (!here.length) list.innerHTML = `<div class="wb-empty">Nothing here</div>`;
       for (const it of here) {
         const who = (it.who && WHO[it.who]) || ST_WHO[i], since = it.type === "reel" ? "" : ago(it.since);
-        const b = document.createElement(it.open && it.open.link ? "a" : "button");
-        if (it.open && it.open.link) { b.href = it.open.link; b.target = "_blank"; b.rel = "noreferrer"; } else b.type = "button";
+        const b = document.createElement("button");
+        b.type = "button";
         b.className = "wb-card" + (it.needs ? " needs" : "");
         b.style.setProperty("--k", DOT[it.type][0]);
         b.style.setProperty("--a", who[2]);
@@ -487,7 +585,7 @@ export function mountBoard(root, open, hooks = {}) {
           : title;
         if (img && it.wide) b.classList.add("has-img");
         b.innerHTML = `${top}<span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span><div class="wb-f">${it.needs ? `<span class="wb-chip you">Needs you</span>` : ""}${it.brand === "paul-counsel" ? `<span class="wb-chip brand">Paul</span>` : ""}${it.locked && !it.handed ? `<span class="wb-chip locked">Locked</span>` : ""}${it.needs ? "" : `<span>${esc(words(it))}</span>`}</div>`;
-        if (!(it.open && it.open.link)) b.onclick = () => { if (it.open) open(it); };
+        b.onclick = () => pop(it);
         if (!it.live && !it.handed) {
           b.draggable = true;
           b.addEventListener("dragstart", (e) => { dragIt = it; b.classList.add("dragging"); try { e.dataTransfer.setData("text/plain", it.title || ""); e.dataTransfer.effectAllowed = "move"; } catch {} });
@@ -564,6 +662,15 @@ export function apply(ctx) {
       const st = createStore(s, snap.scope || "", () => { if (!gone) load(); });
       const hooks = {
         lock: (it, on) => st.set("locks", it.id, { on }),
+        // Same entries the Idea garden writes: the idea as a pending card, and Luke's choice in settings ("learn:<id>").
+        decide(it, d) {
+          if (!it.sid) return;
+          if (d === "added") {
+            const id = "n" + crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+            st.set("pending", id, { text: learnText(it.raw || { title: it.title }, it.read), at: Date.now() });
+            st.set("settings", `learn:${it.sid}`, { d, idea: id });
+          } else st.set("settings", `learn:${it.sid}`, { d });
+        },
         async handoff(it, kind) {
           const b = brief(kind, it);
           const id = crypto.randomUUID();

@@ -32,7 +32,7 @@ test("each piece lands at its station", () => {
   const at = Object.fromEntries(items.map((i) => [i.title, i.station]));
   assert.deepEqual(at, {
     "Garden idea": 0, "Explored idea": 1, "Added on board": 0, Scripting: 1, Waiting: 1, Shooting: 2, Review: 3,
-    Clip: 4, "Fresh video": 7, Scheduled: 6, Suggested: 7,
+    Clip: 4, "Fresh video": 7, Scheduled: 6, Suggested: 8,
   });
 });
 

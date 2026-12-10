@@ -12,6 +12,15 @@ Edit, Clips, Package, Publish, Learn. Install from GitHub in Workrooms (Settings
   frame and who's cutting (Edit / Clips).
 - Brand filter: All, BraveBrand, Paul Counsel.
 
+## Card details
+
+Click a card for its details: a bigger picture, who has it, where it is in the line (a bar per station), and what can be
+done from here: open its chat, Cutline, YouTube or the post; brief the next desk (same as dragging); lock an edit; add a
+Learn suggestion to the Idea garden or dismiss it. Esc or a click outside closes it.
+
+Learn shows only what's published; Learn's suggestions have their own column after it. Zoom with − / + in the top bar,
+or pinch / ⌘-scroll over the board (kept per device).
+
 ## Handoffs by dragging
 
 Drag a card one station forward and, after a 10-second Undo, the board opens a desk chat and briefs the agent:
