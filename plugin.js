@@ -364,7 +364,7 @@ const WB_CSS = `
 .wb-chip i{display:none}
 .wb-chip.you{background:#BDDDF0;color:#16314C}
 .wb-img{display:block;width:calc(100% + 22px);margin:-10px -11px 0 -11px;aspect-ratio:16/9;object-fit:cover;background:color-mix(in srgb,currentColor 8%,transparent)}
-.wb-row{display:flex;gap:10px;align-items:flex-start}.wb-row .wb-t{flex:1}
+.wb-row{display:flex;gap:10px;align-items:flex-start}.wb-rc{flex:1;min-width:0;display:grid;gap:8px;align-content:start}
 .wb-mini{flex:none;width:64px;aspect-ratio:16/9;border-radius:5px;object-fit:cover;background:color-mix(in srgb,currentColor 8%,transparent)}
 .wb-mini.tall{width:36px;aspect-ratio:9/16}
 .wb-card.has-img .wb-t{padding-right:0}.wb-card.has-img .wb-av{top:auto;bottom:9px}
@@ -580,11 +580,14 @@ export function mountBoard(root, open, hooks = {}) {
         const img = it.thumb && /^(https:|data:image\/)/.test(it.thumb) ? it.thumb : "";
         const tall = it.type === "reel" || it.type === "clip" ? " tall" : "";
         const title = `<div class="wb-t">${esc(String(it.title || "Untitled").replace(/\s+\d+\s?m(in)?$/i, ""))}</div>`;
-        const top = img && it.wide ? `<img class="wb-img" src="${esc(img)}" alt="" loading="lazy">${title}`
-          : (it.type === "reel" || it.type === "edit" || (it.type === "clip" && it.who)) ? `<div class="wb-row">${img ? `<img class="wb-mini${tall}" src="${esc(img)}" alt="" loading="lazy">` : `<span class="wb-mini${tall}"></span>`}${title}</div>`
-          : title;
+        const foot = `<div class="wb-f">${it.needs ? `<span class="wb-chip you">Needs you</span>` : ""}${it.brand === "paul-counsel" ? `<span class="wb-chip brand">Paul</span>` : ""}${it.locked && !it.handed ? `<span class="wb-chip locked">Locked</span>` : ""}${it.needs ? "" : `<span>${esc(words(it))}</span>`}</div>`;
+        const row = !(img && it.wide) && (it.type === "reel" || it.type === "edit" || (it.type === "clip" && it.who));
+        // With a small picture, the title and its status sit together beside it, so the card is only as tall as the picture.
+        const top = img && it.wide ? `<img class="wb-img" src="${esc(img)}" alt="" loading="lazy">${title}${foot}`
+          : row ? `<div class="wb-row">${img ? `<img class="wb-mini${tall}" src="${esc(img)}" alt="" loading="lazy">` : `<span class="wb-mini${tall}"></span>`}<div class="wb-rc">${title}${foot}</div></div>`
+          : title + foot;
         if (img && it.wide) b.classList.add("has-img");
-        b.innerHTML = `${top}<span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span><div class="wb-f">${it.needs ? `<span class="wb-chip you">Needs you</span>` : ""}${it.brand === "paul-counsel" ? `<span class="wb-chip brand">Paul</span>` : ""}${it.locked && !it.handed ? `<span class="wb-chip locked">Locked</span>` : ""}${it.needs ? "" : `<span>${esc(words(it))}</span>`}</div>`;
+        b.innerHTML = `${top}<span class="wb-av" title="${esc(who[0])}">${esc(who[1])}</span>`;
         b.onclick = () => pop(it);
         if (!it.live && !it.handed) {
           b.draggable = true;
