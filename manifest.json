@@ -1,0 +1,1 @@
+{ "id": "bravebrand.workshop-board", "name": "Workshop board", "apiVersion": 1, "description": "Every piece of BraveBrand content in the column of the station it is at, live from YouTube, Social studio and Cutline. Drag a card forward to brief the next desk.", "discovery": { "category": "content", "tags": ["content", "video", "kanban"] } }

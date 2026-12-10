@@ -1,0 +1,64 @@
+// node --test tests/handoff.test.mjs  — which drags the Workshop board allows, and what they leave behind.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { workshopItems, emptyDoc, dropRule, brief } from "../plugin.js";
+
+const data = {
+  pipeline: [{ id: "s1", title: "Shot video", type: "youtube_long", status: "in_progress", since: "2026-12-01", script: "https://scripts.example/s1" }],
+  live: {
+    youtube: [{ id: "yt1", title: "Out", at: "2026-12-05", url: "https://youtu.be/a", thumb: "https://i.ytimg.com/vi/a/mqdefault.jpg" }],
+    social: [{ id: "post:1", title: "Reel", status: "posted", at: "2026-12-05", brand: "bravebrand", platforms: ["instagram"], links: [] }],
+    edits: [
+      { id: "cut:e1", title: "Long edit", who: "Otto", clip: false, rendered: true, at: "2026-12-08", brand: "bravebrand", url: "https://edit.example/#/p/e1" },
+      { id: "cut:c1", title: "A clip", who: "Otto", clip: true, rendered: false, at: "2026-12-08", brand: "bravebrand", url: "https://edit.example/#/p/c1" },
+    ],
+  },
+};
+const now = Date.parse("2026-12-10T00:00:00Z");
+const byId = (items) => Object.fromEntries(items.map((x) => [x.id, x]));
+
+test("allowed and refused drops", () => {
+  const it = byId(workshopItems(data, emptyDoc(), null, now));
+  assert.deepEqual(dropRule(it.s1, 3), { ok: true, kind: "edit" });
+  assert.equal(dropRule(it.s1, 4).ok, false);
+  assert.equal(dropRule(it.s1, 1).ok, false, "backwards");
+  assert.match(dropRule(it.s1, 1).why, /forward/);
+  assert.deepEqual(dropRule(it["cut:e1"], 4), { ok: true, kind: "clips" });
+  assert.match(dropRule(it["cut:e1"], 5).why, /Lock/);
+  assert.match(dropRule(it["cut:c1"], 5).why, /clips don't go/);
+  assert.equal(dropRule(it.yt1, 6).ok, false);
+  assert.match(dropRule(it["post:1"], 7).why, /live/);
+  assert.deepEqual(dropRule(it.s1, 2), { ok: false, why: "" });
+});
+
+test("a locked long edit can go to Package; moves place cards and block repeats", () => {
+  const doc = { ...emptyDoc(), locks: { "cut:e1": { on: true } }, moves: {
+    s1: { to: 3, kind: "edit", chat: "ch-edit" },
+    "clips:cut:e1": { to: 4, kind: "clips", chat: "ch-clips", at: "2026-12-09" },
+  } };
+  const it = byId(workshopItems(data, doc, null, now));
+  assert.equal(it["cut:e1"].locked, true);
+  assert.deepEqual(dropRule(it["cut:e1"], 5), { ok: true, kind: "package" });
+  assert.match(dropRule(it["cut:e1"], 4).why, /already/);
+  assert.equal(it.s1.station, 3);
+  assert.equal(it.s1.handed, "edit");
+  assert.deepEqual(it.s1.open, { chat: "ch-edit" });
+  assert.equal(dropRule(it.s1, 4).ok, false);
+  const clips = it["clips:cut:e1"];
+  assert.equal(clips.station, 4);
+  assert.deepEqual(clips.open, { chat: "ch-clips" });
+});
+
+test("briefs go to the right agent and ask for a plan first", () => {
+  const it = byId(workshopItems(data, emptyDoc(), null, now));
+  const e = brief("edit", it.s1);
+  assert.match(e.name, /^✂️ Edit · Shot video/);
+  assert.match(e.text, /recording is in Cutline/);
+  assert.match(e.text, /edit plan, not cuts/);
+  assert.match(e.text, /scripts\.example/);
+  assert.equal(e.agent.slice(0, 8), "81c09ef8");
+  const p = brief("package", { ...it["cut:e1"], locked: true });
+  assert.equal(p.agent.slice(0, 8), "6b990127");
+  assert.match(p.text, /project e1/);
+  assert.match(brief("clips", it["cut:e1"]).text, /edit\.example/);
+});
