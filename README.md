@@ -18,6 +18,10 @@ Click a card for its details: a bigger picture, who has it, where it is in the l
 done from here: open its chat, Cutline, YouTube or the post; brief the next desk (same as dragging); lock an edit; add a
 Learn suggestion to the Idea garden or dismiss it. Esc or a click outside closes it.
 
+Remove: "Let it go" on an idea sends it to the Idea garden's Let go pile; "Remove from board" on anything else only hides
+it from the board (layout settings `hide:<id>`). Nothing is deleted at the source (YouTube, Social studio, Cutline,
+Content OS). Both have an Undo.
+
 Learn shows only what's published; Learn's suggestions have their own column after it. Zoom with − / + in the top bar,
 or pinch / ⌘-scroll over the board (kept per device).
 
