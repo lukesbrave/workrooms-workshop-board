@@ -753,7 +753,12 @@ export function apply(ctx) {
       };
       const open = (it) => {
         if (it.open && it.open.chat) go(snap, it.open.chat);
-        else if (it.open && it.open.garden) ctx.navigation.open({ version: 1, kind: "plugin", pluginId: "bravebrand.idea-garden", pageId: "garden" });
+        // The garden opens on this idea (its page route takes { focus }); an older garden just opens.
+        else if (it.open && it.open.garden) {
+          const plain = { version: 1, kind: "plugin", pluginId: "bravebrand.idea-garden", pageId: "garden" };
+          if (it.type !== "idea") ctx.navigation.open(plain);
+          else Promise.resolve().then(() => ctx.navigation.open({ ...plain, params: { focus: it.id } })).catch(() => ctx.navigation.open(plain));
+        }
       };
       async function load() {
         try {
